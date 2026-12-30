@@ -10,7 +10,7 @@ import EmptyState from '../components/EmptyState.vue'
 const props = defineProps({ id: { type: String, default: null } })
 const route = useRoute()
 const router = useRouter()
-const { getTask, addTask, updateTask, categories } = useTasks()
+const { getTask, addTask, updateTask, categories, persistenceError } = useTasks()
 const { show } = useToast()
 
 const isEdit = computed(() => !!props.id)
@@ -59,7 +59,7 @@ function onField(field) {
   else errors[field] = ''
 }
 
-function submit() {
+async function submit() {
   submitted.value = true
   if (!validate()) {
     nextTick(() => document.querySelector('[aria-invalid="true"]')?.focus())
@@ -68,11 +68,13 @@ function submit() {
   const data = { ...form, title: form.title.trim(), description: form.description.trim(), category: form.category.trim() }
   if (isEdit.value) {
     updateTask(props.id, data)
-    show('Changes saved')
+    await nextTick()
+    if (!persistenceError.value) show('Changes saved')
     router.replace(`/tasks/${props.id}`)
   } else {
     const created = addTask(data)
-    show('Task created')
+    await nextTick()
+    if (!persistenceError.value) show('Task created')
     router.replace(`/tasks/${created.id}`)
   }
 }

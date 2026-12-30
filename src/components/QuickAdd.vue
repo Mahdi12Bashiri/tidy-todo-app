@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from 'vue'
+import { ref, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import { Plus, CornerDownLeft, SlidersHorizontal } from 'lucide-vue-next'
 import { PRIORITIES, LIMITS, todayISO, useTasks } from '../composables/useTasks'
@@ -7,7 +7,7 @@ import { useToast } from '../composables/useToast'
 import { priorityDots } from '../utils/format'
 
 const router = useRouter()
-const { addTask } = useTasks()
+const { addTask, persistenceError } = useTasks()
 const { show } = useToast()
 
 const title = ref('')
@@ -20,12 +20,13 @@ const dueOptions = [
   { id: 'tomorrow', label: 'Tomorrow' },
 ]
 
-function submit() {
+async function submit() {
   const dueDate = due.value === 'today' ? todayISO(0) : due.value === 'tomorrow' ? todayISO(1) : ''
   const task = addTask({ title: title.value, priority: priority.value, dueDate })
   if (!task) return input.value?.focus()
   title.value = ''
-  show('Task added', { label: 'View', run: () => router.push(`/tasks/${task.id}`) })
+  await nextTick()
+  show(persistenceError.value ? 'Task is in memory only' : 'Task added', { label: 'View', run: () => router.push(`/tasks/${task.id}`) })
 }
 
 function moreOptions() {
