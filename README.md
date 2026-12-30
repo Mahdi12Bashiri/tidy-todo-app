@@ -75,6 +75,14 @@ Tidy is currently a **client-side application**. Tasks and preferences are store
 
 That means data belongs to the browser and device where it was created. It is not automatically shared between different devices or browsers. Use the JSON export in Settings to make a copy of your task data.
 
+### Task storage recovery
+
+Tidy checks the last observed task value before each save. If another tab has changed it, or loading would discard stored information, automatic saving pauses in the affected tab. Changes made there remain in memory. In Settings, export the in-memory tasks as JSON and, when available, export the stored recovery copy before closing or reloading the tab. Resolve the stored data externally and reload to resume normal loading. There is no automatic merge or import workflow.
+
+A failed write can be retried by making another task change. The retry checks the stored value again. If storage was unreadable at startup, reload after resolving access or data problems.
+
+The check and write are separate localStorage operations. Two tabs can still write between those operations and overwrite one another. Avoid simultaneous edits when reliable coordination is needed.
+
 ## Deployment
 
 The primary public deployment uses GitHub Pages and GitHub Actions:

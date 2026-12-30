@@ -82,38 +82,108 @@ export function sanitizeList(parsed) {
   return parsed.filter((t) => t && typeof t.title === 'string').map(sanitize)
 }
 
-function load() {
+// localStorage has no atomic compare-and-swap. Check the last observed
+// value before each write to avoid overwriting changes we can already see.
+const persistenceError = ref(null)
+const recoveryRaw = ref(null)
+let lastRaw
+let lastView
+let blocked = false
+
+function decode(raw) {
+  if (raw === null) return []
+  const parsed = JSON.parse(raw)
+  if (!Array.isArray(parsed) || parsed.some((t) => !t || typeof t.title !== 'string')) {
+    throw new Error('Invalid task data')
+  }
+  const normalized = sanitizeList(parsed)
+  // Missing legacy fields may be filled in. Any existing field that would
+  // change or disappear requires an explicit recovery decision.
+  const lossy = parsed.some((original, i) =>
+    Object.keys(original).some((key) =>
+      !Object.hasOwn(normalized[i], key) || JSON.stringify(original[key]) !== JSON.stringify(normalized[i][key]),
+    ),
+  )
+  if (lossy) throw new Error('Lossy normalization')
+  return normalized
+}
+
+function block(reason, raw) {
+  blocked = true
+  recoveryRaw.value = raw ?? null
+  persistenceError.value = reason
+}
+
+function initialTasks() {
+  let raw
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (raw === null) return seed()
-    return sanitizeList(JSON.parse(raw))
+    raw = localStorage.getItem(STORAGE_KEY)
+    lastRaw = raw
+    return raw === null ? seed() : decode(raw)
   } catch {
+    block('load', raw)
     return []
   }
 }
 
-// Module-level singleton so every component shares the same state.
-const tasks = ref(load())
+const tasks = ref(initialTasks())
+lastView = JSON.stringify(tasks.value)
 
-// Write the sanitized list back immediately so generated ids (and seed tasks)
-// are stable across reloads; otherwise task URLs could stop resolving.
-try {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks.value))
-} catch {}
+function persistTasks() {
+  if (blocked) return
+  const serialized = JSON.stringify(tasks.value)
+  let current
+  try {
+    current = localStorage.getItem(STORAGE_KEY)
+  } catch {
+    persistenceError.value = 'save'
+    return
+  }
+  if (current !== lastRaw) {
+    block('conflict', current)
+    return
+  }
+  try {
+    localStorage.setItem(STORAGE_KEY, serialized)
+    lastRaw = serialized
+    lastView = serialized
+    persistenceError.value = null
+  } catch {
+    persistenceError.value = 'save'
+  }
+}
 
-watch(
-  tasks,
-  (val) => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(val))
-    } catch {}
-  },
-  { deep: true },
-)
+// A watcher triggered by an incoming value must never write it back.
+persistTasks()
+watch(tasks, () => {
+  if (JSON.stringify(tasks.value) !== lastView) persistTasks()
+}, { deep: true })
 
-// Keep multiple tabs in sync.
 window.addEventListener('storage', (e) => {
-  if (e.key === STORAGE_KEY) tasks.value = load()
+  if ((e.key !== STORAGE_KEY && e.key !== null) || blocked) return
+  if (e.storageArea && e.storageArea !== localStorage) return
+  let raw
+  try {
+    // Read the latest value, since events may be queued behind newer writes.
+    raw = localStorage.getItem(STORAGE_KEY)
+  } catch {
+    persistenceError.value = 'save'
+    return
+  }
+  if (raw === lastRaw) return
+  if (JSON.stringify(tasks.value) !== lastView || persistenceError.value === 'save') {
+    block('conflict', raw)
+    return
+  }
+  try {
+    const loaded = decode(raw)
+    lastRaw = raw
+    lastView = JSON.stringify(loaded)
+    tasks.value = loaded
+    persistenceError.value = null
+  } catch {
+    block('load', raw)
+  }
 })
 
 // ---------- Pure helpers ----------
@@ -264,6 +334,8 @@ function replaceAll(list) {
 export function useTasks() {
   return {
     tasks,
+    persistenceError,
+    recoveryRaw,
     stats,
     statusCounts,
     categories,

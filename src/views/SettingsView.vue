@@ -10,7 +10,7 @@ import { useToast } from '../composables/useToast'
 import PageHeader from '../components/PageHeader.vue'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
 
-const { tasks } = useTasks()
+const { tasks, recoveryRaw } = useTasks()
 const { mode, setMode } = useTheme()
 const { settings } = useSettings()
 const { clearAll } = useTaskActions()
@@ -40,6 +40,17 @@ function exportJSON() {
   a.click()
   URL.revokeObjectURL(a.href)
   show(`Exported ${tasks.value.length} tasks`)
+}
+
+function exportStoredValue() {
+  if (recoveryRaw.value === null) return
+  const blob = new Blob([recoveryRaw.value], { type: 'text/plain' })
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(blob)
+  a.download = 'tidy-stored-recovery.txt'
+  a.click()
+  URL.revokeObjectURL(a.href)
+  show('Recovery copy requested')
 }
 
 function confirmClear() {
@@ -108,6 +119,9 @@ const seg = (on) => ['cursor-pointer rounded-lg px-3 py-1.5 text-sm font-medium 
         <div class="mt-4 flex flex-wrap gap-2">
           <button @click="exportJSON" class="inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-medium ring-1 ring-zinc-200 ring-inset hover:bg-zinc-50 dark:ring-zinc-700 dark:hover:bg-zinc-800">
             <Download class="size-4" /> Export as JSON
+          </button>
+          <button v-if="recoveryRaw !== null" @click="exportStoredValue" class="inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-medium ring-1 ring-zinc-200 ring-inset hover:bg-zinc-50 dark:ring-zinc-700 dark:hover:bg-zinc-800">
+            <Download class="size-4" /> Export stored recovery copy
           </button>
           <button :disabled="!tasks.length" @click="confirmOpen = true" class="inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-medium text-rose-600 ring-1 ring-rose-200 ring-inset hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-40 dark:text-rose-400 dark:ring-rose-500/30 dark:hover:bg-rose-500/10">
             <Trash2 class="size-4" /> Clear all tasks

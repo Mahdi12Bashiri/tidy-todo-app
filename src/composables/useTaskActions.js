@@ -5,7 +5,7 @@ import { useSettings } from './useSettings'
 /** Task mutations that come with user feedback (toasts + undo). */
 export function useTaskActions() {
   const store = useTasks()
-  const { show } = useToast()
+  const { show, showPendingUndo } = useToast()
   const { settings } = useSettings()
 
   function toggle(task) {
@@ -29,7 +29,7 @@ export function useTaskActions() {
 
   function clearAll() {
     const removed = store.clearAll()
-    if (removed.length) show(`Deleted ${removed.length} task${removed.length === 1 ? '' : 's'}`, { label: 'Undo', run: () => store.replaceAll(removed) })
+    if (removed.length) showPendingUndo(`Deleted ${removed.length} task${removed.length === 1 ? '' : 's'}`, { label: 'Undo', run: () => removed.forEach((t) => store.restoreTask(t)) })
   }
 
   return { toggle, remove, clearCompleted, clearAll }

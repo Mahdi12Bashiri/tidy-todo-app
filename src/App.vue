@@ -6,11 +6,13 @@ import AppSidebar from './components/layout/AppSidebar.vue'
 import AppTopbar from './components/layout/AppTopbar.vue'
 import ToastHost from './components/ToastHost.vue'
 import { maybeSendDailyDigest } from './composables/useNotifications'
+import { useTasks } from './composables/useTasks'
 
 const route = useRoute()
 const router = useRouter()
 const topbar = ref(null)
 const drawerOpen = ref(false)
+const { persistenceError } = useTasks()
 
 watch(() => route.fullPath, () => (drawerOpen.value = false))
 watch(drawerOpen, (open) => document.body.classList.toggle('overflow-hidden', open))
@@ -73,6 +75,17 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
     <div class="min-w-0 flex-1">
       <AppTopbar ref="topbar" @open-menu="drawerOpen = true" />
       <main class="mx-auto max-w-6xl px-4 pt-8 pb-24 sm:px-6 lg:px-10">
+        <div v-if="persistenceError" role="alert" class="mb-6 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-300">
+          <template v-if="persistenceError === 'load'">
+            Stored tasks could not be read without losing information. Automatic saving is paused. Export any available recovery copy and in-memory tasks in Settings before closing this tab.
+          </template>
+          <template v-else-if="persistenceError === 'conflict'">
+            Stored tasks changed in another tab. Automatic saving is paused to preserve both versions. Export your in-memory tasks and the stored recovery copy in Settings before closing this tab.
+          </template>
+          <template v-else>
+            Tasks could not be saved to this browser. Your latest changes exist only in memory. Export a copy in Settings before closing this tab.
+          </template>
+        </div>
         <RouterView v-slot="{ Component, route: r }">
           <Transition name="page" mode="out-in">
             <component :is="Component" :key="r.path" />
